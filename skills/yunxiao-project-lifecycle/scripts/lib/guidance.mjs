@@ -43,7 +43,8 @@ const STEPS = Object.freeze({
   ],
   UNSUPPORTED_PLATFORM: [`Unsupported platform. Follow ${SETUP_DOC} for manual guidance.`],
   CONFIG_ERROR: [
-    "Conflicting or malformed configuration. If ALIBABA_CLOUD_YUNXIAO_ACCESS_TOKEN and YUNXIAO_ACCESS_TOKEN differ, keep only the primary one.",
+    "The MCP endpoint returned an unexpected or malformed response (not an auth failure). Re-run with --json and check the endpoint URL and protocol negotiation.",
+    "Only if both ALIBABA_CLOUD_YUNXIAO_ACCESS_TOKEN and YUNXIAO_ACCESS_TOKEN are set with different values: keep only the primary one.",
   ],
 });
 

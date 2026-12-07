@@ -73,6 +73,31 @@ test("legacy fallback performs initialize and preserves session id", async () =>
   assert.equal(calls.at(-1).headers.get("MCP-Protocol-Version"), LEGACY_PROTOCOL_VERSION);
 });
 
+test("legacy fallback on HTTP 400 -32000 unsupported protocol version", async () => {
+  const methods = [];
+  const fetchImpl = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    methods.push(request.method);
+    if (request.method === "server/discover") {
+      return response({
+        jsonrpc: "2.0", id: null,
+        error: { code: -32000, message: `Bad Request: Unsupported protocol version: ${MODERN_PROTOCOL_VERSION} (supported versions: 2025-11-25, 2025-06-18, 2024-11-05)` },
+      }, { status: 400 });
+    }
+    if (request.method === "initialize") {
+      return response(rpc(request.id, { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "yunxiao", version: "1" } }));
+    }
+    if (request.method === "notifications/initialized") {
+      return response("", { status: 202, headers: { "content-type": "text/plain" } });
+    }
+    return response(rpc(request.id, { tools: [] }));
+  };
+
+  const session = await negotiateMcpSession({ fetchImpl, token: "secret", timeoutMs: 1000 });
+  assert.equal(session.era, "legacy");
+  assert.deepEqual(methods, ["server/discover", "initialize", "notifications/initialized"]);
+});
+
 test("tools/list follows cursors until complete", async () => {
   const requests = [];
   const session = {

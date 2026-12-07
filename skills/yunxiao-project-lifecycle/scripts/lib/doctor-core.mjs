@@ -194,7 +194,10 @@ export function parseEventStreamMessages(text) {
 }
 
 function selectResponseMessage(messages, expectedId) {
-  const message = messages.find((candidate) => candidate && candidate.id === expectedId);
+  // JSON-RPC lets a server answer with id null when it rejects the request before reading its id
+  // (Yunxiao does this for an unsupported protocol version); only an error may match that way.
+  const message = messages.find((candidate) => candidate && candidate.id === expectedId)
+    ?? (messages.length === 1 && messages[0]?.id === null && messages[0]?.error ? messages[0] : undefined);
   if (!message) throw new DoctorFailure("CONFIG_ERROR");
   return message;
 }
@@ -286,14 +289,20 @@ async function postMcp({
   }
 }
 
+// Servers that predate the modern protocol reject discover either with -32022 + data.supported,
+// or (e.g. Yunxiao, HTTP 400) with a generic -32000 "Unsupported protocol version: … (supported versions: a, b)".
+function supportedVersionsFromError(error) {
+  const listed = error.data?.supported ?? error.data?.supportedVersions;
+  if (Array.isArray(listed)) return listed;
+  const match = /unsupported protocol version.*supported versions?:\s*([^)]+)/i.exec(String(error.message ?? ""));
+  return match ? match[1].split(",").map((version) => version.trim()) : null;
+}
+
 function legacyFallbackFromDiscover(message) {
   if (!message?.error) return false;
   if (message.error.code === -32601) return true;
-  if (message.error.code === -32022) {
-    const supported = message.error.data?.supported ?? message.error.data?.supportedVersions;
-    return Array.isArray(supported) && supported.some((version) => typeof version === "string" && version < "2026-01-01");
-  }
-  return false;
+  const supported = supportedVersionsFromError(message.error);
+  return Array.isArray(supported) && supported.some((version) => typeof version === "string" && version < "2026-01-01");
 }
 
 async function createModernSession({ fetchImpl, token, regionBaseUrl, timeoutMs, firstId = 1 }) {
